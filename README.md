@@ -1,28 +1,73 @@
+<div align="center">
+
 # Vink
 
-> A charming, Apple-native Dynamic Island, floating glass HUD, and 1-click workflow runner for your AI coding agents on macOS.
+**A charming, Apple-native Dynamic Island, floating glass HUD, and 1-click workflow runner for your AI coding agents on macOS.**
 
-*Vink* (Norwegian for *"wave"* or *"hint"*) lives quietly in your MacBook notch, menu bar, and external monitor — keeping watch over all your parallel coding agents, nudging you warmly when one needs your input or finishes, and letting you kick off reusable or scheduled agent workflows in a single click.
+[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black?logo=apple)](https://github.com/Haip-as/vink)
+[![Swift 5.9](https://img.shields.io/badge/Swift-5.9%2B-F05138?logo=swift&logoColor=white)](https://github.com/Haip-as/vink)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-100% local, zero telemetry, zero subscriptions, pure Swift & SwiftUI.
+<br />
+
+![Vink MacBook Notch Dynamic Island](docs/screenshots/hero-notch.jpg)
+
+</div>
 
 ---
 
-## Features
+*Vink* (Norwegian for *"wave"* or *"hint"*) lives quietly in your MacBook notch, menu bar, and external monitor — keeping watch over all your parallel coding agents, nudging you warmly when one needs your input or finishes, and letting you kick off reusable or scheduled agent workflows in a single click.
 
-- **MacBook Notch Dynamic Island** — Measures your physical MacBook notch and wraps seamlessly around it with an animated little Buddy peeking out on the left wing and live status/timers on the right. Hover or click to expand, pin it open, or let it auto-peek on alerts.
-- **Draggable Adaptive Glass HUD** — Built for multi-monitor setups. Drag a translucent macOS frosted-glass overview card freely across any display (including external monitors), click the header to collapse/expand, and see every active agent's real macOS app icon, tool progress, and message preview at a glance.
-- **Animated Vink Buddy** — Expressive 30fps SwiftUI vector companion that sleeps when idle, glances around while thinking, hops eagerly when an agent needs your input, and smiles with rosy cheeks when a task finishes.
-- **Zero-Config Multi-Agent Support** — Auto-detects and connects installed agents in one click:
-  - **Antigravity & Antigravity IDE** (`~/.gemini/config/hooks.json`)
-  - **Claude Code** (`~/.claude/settings.json`)
-  - **Codex** (passive zero-config watcher on `~/.codex/sessions/`)
-  - **Cursor** (`~/.cursor/hooks.json`)
-  - **OpenCode** (`~/.config/opencode/plugins/vink.js`)
-  - **Any custom CLI or script** via `~/.vink/bin/vink-hook --report`
-- **Message, Question & Plan Previews** — Reads the latest reply from local session transcripts and extracts question options or plan summaries so you know *what* happened before switching windows.
-- **1-Click Workflows & Schedules** — Save reusable prompts (like PR reviews, bug triage, or morning standup briefs), choose your project folder and agent (`agy`, `claude`, or `codex`), run either as a silent **Background Report** (with built-in Markdown result viewer) or an **Interactive Terminal** session, and optionally schedule them daily, on weekdays, or every *N* hours.
-- **macOS Native Touches** — Real app icons from `/Applications`, click-to-focus the exact host app, multi-dot menu bar status strip, Launch at Login, and optional *Keep Mac awake while agents run* (`IOPMAssertion`).
+**100% local · Zero telemetry · Zero subscriptions · Pure Swift & SwiftUI.**
+
+---
+
+## Meet Vink Buddy
+
+An expressive 30fps SwiftUI companion peeking out of your MacBook notch, floating HUD, and menu bar — sleeping peacefully when idle, glancing around while your agents think, hopping eagerly when input is needed, and celebrating with rosy cheeks when a task finishes.
+
+![Vink Buddy Moods](docs/screenshots/buddy-moods.jpg)
+
+---
+
+## Draggable Adaptive Glass HUD
+
+Built for multi-monitor desks. Drag a native macOS frosted-glass overview card freely across any display (including external monitors), click the header to collapse/expand into a compact bar, and see every active agent's real macOS app icon, live progress, and message preview at a glance — adapting automatically to **Light Mode** and **Dark Mode**.
+
+![Vink Draggable Adaptive Glass HUD](docs/screenshots/floating-hud.jpg)
+
+---
+
+## 1-Click Workflows, Schedules & Zero-Config Agents
+
+Save reusable prompts (like PR reviews, bug triage, or morning standup briefs), choose your project folder and agent (`agy`, `claude`, or `codex`), run either as a silent **Background Report** (with built-in Markdown result viewer) or an **Interactive Terminal** session, and optionally schedule them daily, on weekdays, or every *N* hours.
+
+![Vink Workflows and Zero-Config Agents](docs/screenshots/workflows.jpg)
+
+---
+
+## Supported Agents
+
+Vink auto-detects installed agents and connects them in one click under **Settings → Connected Agents**:
+
+| Agent | Integration | Live Status | Message / Plan Preview | Click-to-Focus |
+| :--- | :--- | :---: | :---: | :---: |
+| **Antigravity & Antigravity IDE** | `~/.gemini/config/hooks.json` | ✅ | ✅ | ✅ |
+| **Claude Code** | `~/.claude/settings.json` | ✅ | ✅ | ✅ |
+| **Codex** | Passive watch on `~/.codex/sessions/` | ✅ | ✅ | ✅ |
+| **Cursor** | `~/.cursor/hooks.json` | ✅ | ✅ | ✅ |
+| **OpenCode** | `~/.config/opencode/plugins/vink.js` | ✅ | ✅ | ✅ |
+| **Custom CLI / Scripts** | `~/.vink/bin/vink-hook --report` | ✅ | ✅ | ✅ |
+
+---
+
+## Key Features
+
+- **MacBook Notch Dynamic Island** — Measures your physical MacBook notch (`safeAreaInsets` & `auxiliaryTopLeft/RightArea`) and wraps seamlessly around it. Hover or click to expand, pin it open, or let it auto-peek on alerts.
+- **Multi-Monitor Friendly** — Run the Dynamic Island in your MacBook notch *and* the draggable frosted-glass HUD on your external monitor simultaneously, or pick whichever mode you prefer (`Notch + Draggable HUD`, `Draggable HUD only`, `Notch Island only`, or `Menu bar only`).
+- **Real macOS App Icons** — Pulls native app icons straight from `/Applications` with a nested status indicator instead of cluttered badge soup.
+- **Message, Question & Plan Previews** — Reads the latest reply from local session transcripts and surfaces `ask_question` options and plan summaries right inside the Notch and HUD.
+- **Launch at Login & Keep Awake** — Native user LaunchAgent toggle + optional `IOPMAssertion` that keeps your Mac awake while agents are running and releases it automatically when finished.
 
 ---
 
@@ -45,7 +90,7 @@ This builds and installs:
 - `~/Applications/Vink.app`
 - `~/.vink/bin/vink-hook` (ultra-fast native Swift hook reporter, < 5ms execution time)
 
-Open **Vink** from the menu bar → **Settings** → **Connect All** to link your detected coding agents with one click.
+Open **Vink** from the menu bar → **Settings** → **Connect All** to link your detected coding agents in one click.
 
 ---
 
