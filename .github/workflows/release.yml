@@ -16,14 +16,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build and package Vink.app
+      - name: Build and package Vink DMG & ZIP
         run: |
           chmod +x scripts/package-release.sh
           ./scripts/package-release.sh
 
-      - name: Upload Release Artifact
+      - name: Upload Release Artifacts
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/Vink-macOS.zip
+          files: |
+            dist/Vink-macOS.dmg
+            dist/Vink-macOS.zip
           generate_release_notes: true
+          body: |
+            ## Install Vink
+
+            1. Download **`Vink-macOS.dmg`** below.
+            2. Open the DMG and drag **Vink** into **Applications**.
+            3. Since Vink is open-source and ad-hoc signed (not Apple notarized yet), run this once if macOS blocks the first launch:
+               ```bash
+               xattr -cr /Applications/Vink.app
+               ```
+            4. Launch **Vink**, open **Settings → Connected Agents**, and click **Connect All**.

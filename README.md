@@ -74,10 +74,19 @@ Vink auto-detects installed agents and connects them in one click under **Settin
 ## Quick Start
 
 ### Requirements
-- macOS 14 (Sonoma) or newer
-- Swift 5.9+ / Xcode Command Line Tools
+- macOS 14 (Sonoma) or newer (Apple Silicon & Intel Universal)
 
-### Build & Install Locally
+### Option 1: Download DMG (Easiest)
+
+1. Download **`Vink-macOS.dmg`** from the [latest GitHub Release](https://github.com/Haip-as/vink/releases/latest).
+2. Open the DMG and drag **Vink** into **Applications**.
+3. If macOS Gatekeeper warns that the app is unsigned/unnotarized, run once:
+   ```bash
+   xattr -cr /Applications/Vink.app
+   ```
+4. Launch **Vink** — it automatically installs its fast local hook binary (`~/.vink/bin/vink-hook`) on first launch. Open **Settings → Connected Agents** and click **Connect All**.
+
+### Option 2: Build from Source
 
 ```bash
 git clone https://github.com/Haip-as/vink.git
@@ -86,11 +95,12 @@ cd vink
 open ~/Applications/Vink.app
 ```
 
-This builds and installs:
-- `~/Applications/Vink.app`
-- `~/.vink/bin/vink-hook` (ultra-fast native Swift hook reporter, < 5ms execution time)
+To package a shareable Universal `.dmg` locally:
 
-Open **Vink** from the menu bar → **Settings** → **Connect All** to link your detected coding agents in one click.
+```bash
+./scripts/package-release.sh
+# Outputs dist/Vink-macOS.dmg and dist/Vink-macOS.zip
+```
 
 ---
 

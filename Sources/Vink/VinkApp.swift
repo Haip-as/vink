@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var eventMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        ensureBundledHookInstalled()
         NotificationService.shared.setup()
         setupPopover()
         setupStatusItem()
@@ -35,6 +36,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupFloatingBoard()
         setupBindings()
         updateStatusItemAppearance()
+        updateSleepAssertion()
+    }
+
+    /// Copies the bundled `vink-hook` binary into `~/.vink/bin/vink-hook` when launched
+    /// from a DMG / `/Applications/Vink.app` so users need zero terminal commands.
+    private func ensureBundledHookInstalled() {
+        guard let bundledHook = Bundle.main.executableURL?
+            .deletingLastPathComponent()
+            .appendingPathComponent("vink-hook"),
+              FileManager.default.isExecutableFile(atPath: bundledHook.path) else {
+            return
+        }
+
+        let fm = FileManager.default
+        let targetURL = VinkPaths.hookBinaryURL
+        try? fm.createDirectory(at: VinkPaths.binDirectory, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: VinkPaths.sessionsDirectory, withIntermediateDirectories: true)
+
+        var shouldCopy = !fm.fileExists(atPath: targetURL.path)
+        if !shouldCopy,
+           let srcAttr = try? fm.attributesOfItem(atPath: bundledHook.path),
+           let dstAttr = try? fm.attributesOfItem(atPath: targetURL.path),
+           let srcDate = srcAttr[.modificationDate] as? Date,
+           let dstDate = dstAttr[.modificationDate] as? Date,
+           srcDate > dstDate {
+            shouldCopy = true
+        }
+
+        if shouldCopy {
+            let tmpURL = targetURL.appendingPathExtension("tmp")
+            try? fm.removeItem(at: tmpURL)
+            do {
+                try fm.copyItem(at: bundledHook, to: tmpURL)
+                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tmpURL.path)
+                if fm.fileExists(atPath: targetURL.path) {
+                    _ = try? fm.replaceItemAt(targetURL, withItemAt: tmpURL)
+                } else {
+                    try fm.moveItem(at: tmpURL, to: targetURL)
+                }
+            } catch {
+                try? fm.removeItem(at: tmpURL)
+                NSLog("Vink failed to sync bundled vink-hook: \(error.localizedDescription)")
+            }
+        }
     }
 
     private func setupPopover() {
