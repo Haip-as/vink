@@ -604,6 +604,27 @@ func handleManualReport(args: [String]) {
 }
 
 let arguments = CommandLine.arguments
+
+// Allow internal Vink helper invocations (e.g. AI Workflow Assistant) to bypass HUD tracking silently.
+if ProcessInfo.processInfo.environment["VINK_IGNORE_HOOK"] == "1" {
+    if arguments.contains("--antigravity") {
+        let data = readStdinData()
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let event = json["hookEventName"] as? String {
+            if event == "Stop" { print("{\"decision\":\"allow\"}") }
+            else if event == "PreToolUse" { print("{\"allowTool\":true}") }
+            else { print("{}") }
+        } else {
+            print("{}")
+        }
+    } else if arguments.contains("--cursor") {
+        print("{\"continue\":true}")
+    } else {
+        print("{}")
+    }
+    exit(0)
+}
+
 if arguments.contains("--antigravity") {
     handleAntigravityHook()
 } else if arguments.contains("--claude") {

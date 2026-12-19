@@ -424,13 +424,20 @@ final class WorkflowManager: ObservableObject {
                 if now.timeIntervalSince(lastRun) >= intervalSeconds {
                     run(wf)
                 }
+            case .cron:
+                if let expr = try? CronExpression(wf.schedule.cronExpression),
+                   expr.matches(now),
+                   lastScheduleCheckKey[wf.id] != minuteKey {
+                    lastScheduleCheckKey[wf.id] = minuteKey
+                    run(wf)
+                }
             }
         }
     }
 
     // MARK: - CLI Resolution
 
-    static func isRunnerAvailable(_ runner: WorkflowRunner) -> Bool {
+    nonisolated static func isRunnerAvailable(_ runner: WorkflowRunner) -> Bool {
         resolveExecutable(for: runner) != nil
     }
 
@@ -445,7 +452,7 @@ final class WorkflowManager: ObservableObject {
         }
     }
 
-    private static func searchPaths() -> [String] {
+    nonisolated private static func searchPaths() -> [String] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         var paths = [
             "\(home)/.local/bin",
@@ -470,7 +477,7 @@ final class WorkflowManager: ObservableObject {
         return paths
     }
 
-    private static func enrichedEnvironment() -> [String: String] {
+    nonisolated static func enrichedEnvironment() -> [String: String] {
         var env = ProcessInfo.processInfo.environment
         var seen = Set<String>()
         let uniquePaths = searchPaths().filter { seen.insert($0).inserted }
@@ -478,7 +485,7 @@ final class WorkflowManager: ObservableObject {
         return env
     }
 
-    static func resolveExecutable(for runner: WorkflowRunner) -> String? {
+    nonisolated static func resolveExecutable(for runner: WorkflowRunner) -> String? {
         let name = runner.cliExecutableName
         let fm = FileManager.default
         for dir in searchPaths() {

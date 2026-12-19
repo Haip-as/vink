@@ -76,6 +76,7 @@ public enum ScheduleKind: String, Codable, CaseIterable, Identifiable, Sendable 
     case daily = "daily"
     case weekdays = "weekdays"
     case interval = "interval"
+    case cron = "cron"
 
     public var id: String { rawValue }
 
@@ -85,6 +86,7 @@ public enum ScheduleKind: String, Codable, CaseIterable, Identifiable, Sendable 
         case .daily: return "Every day"
         case .weekdays: return "Weekdays (Mon–Fri)"
         case .interval: return "Every N hours"
+        case .cron: return "Custom Cron (5-field)"
         }
     }
 }
@@ -95,19 +97,53 @@ public struct WorkflowSchedule: Codable, Equatable, Sendable {
     public var hour: Int
     public var minute: Int
     public var intervalHours: Int
+    public var cronExpression: String
 
     public init(
         kind: ScheduleKind = .manual,
         enabled: Bool = false,
         hour: Int = 9,
         minute: Int = 0,
-        intervalHours: Int = 2
+        intervalHours: Int = 2,
+        cronExpression: String = "0 8-16 * * 1-5"
     ) {
         self.kind = kind
         self.enabled = enabled
         self.hour = hour
         self.minute = minute
         self.intervalHours = max(1, intervalHours)
+        self.cronExpression = cronExpression
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, enabled, hour, minute, intervalHours, cronExpression
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decodeIfPresent(ScheduleKind.self, forKey: .kind) ?? .manual
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        hour = try c.decodeIfPresent(Int.self, forKey: .hour) ?? 9
+        minute = try c.decodeIfPresent(Int.self, forKey: .minute) ?? 0
+        intervalHours = max(1, try c.decodeIfPresent(Int.self, forKey: .intervalHours) ?? 2)
+        cronExpression = try c.decodeIfPresent(String.self, forKey: .cronExpression) ?? "0 8-16 * * 1-5"
+    }
+
+    /// Compiles any non-manual schedule into a standard 5-field cron expression.
+    public var effectiveCronExpression: String? {
+        switch kind {
+        case .manual:
+            return nil
+        case .daily:
+            return "\(minute) \(hour) * * *"
+        case .weekdays:
+            return "\(minute) \(hour) * * 1-5"
+        case .interval:
+            return "0 */\(max(1, intervalHours)) * * *"
+        case .cron:
+            let trimmed = cronExpression.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
     }
 
     public var summaryLabel: String? {
@@ -118,6 +154,11 @@ public struct WorkflowSchedule: Codable, Equatable, Sendable {
         case .daily: return "Daily \(timeStr)"
         case .weekdays: return "Mon–Fri \(timeStr)"
         case .interval: return "Every \(intervalHours)h"
+        case .cron:
+            if let parsed = try? CronExpression(cronExpression) {
+                return parsed.humanSummary
+            }
+            return cronExpression
         }
     }
 }
