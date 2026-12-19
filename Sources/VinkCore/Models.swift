@@ -65,6 +65,99 @@ public enum AgentIntegrationKind: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+public struct PendingApproval: Codable, Identifiable, Equatable, Sendable {
+    public var id: String
+    public var sessionId: String
+    public var toolName: String
+    public var summary: String
+    public var command: String?
+    public var createdAt: Date
+
+    public init(
+        id: String,
+        sessionId: String,
+        toolName: String,
+        summary: String,
+        command: String? = nil,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.sessionId = sessionId
+        self.toolName = toolName
+        self.summary = summary
+        self.command = command
+        self.createdAt = createdAt
+    }
+}
+
+public enum InlineApprovalMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    case off = "off"
+    case shellOnly = "shell"
+    case shellAndEdits = "shell_and_edits"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .off: return "Off"
+        case .shellOnly: return "Shell commands"
+        case .shellAndEdits: return "Shell & file edits"
+        }
+    }
+
+    public var description: String {
+        switch self {
+        case .off:
+            return "Approve tool calls in your agent as usual."
+        case .shellOnly:
+            return "Show inline Allow / Deny buttons in Vink before an agent runs shell commands."
+        case .shellAndEdits:
+            return "Show inline Allow / Deny buttons in Vink before shell commands and file writes/edits."
+        }
+    }
+
+    public func shouldGate(toolName: String) -> Bool {
+        let lower = toolName.lowercased()
+        switch self {
+        case .off:
+            return false
+        case .shellOnly:
+            return lower == "run_command" || lower == "bash" || lower == "shell"
+        case .shellAndEdits:
+            return lower == "run_command" || lower == "bash" || lower == "shell"
+                || lower == "write_file" || lower == "edit_file"
+                || lower == "write" || lower == "edit" || lower == "multiedit"
+        }
+    }
+}
+
+public struct HookRuntimeSettings: Codable, Equatable, Sendable {
+    public var inlineApprovalMode: InlineApprovalMode
+    public var allowedPrefixes: [String]
+
+    public init(inlineApprovalMode: InlineApprovalMode = .off, allowedPrefixes: [String] = []) {
+        self.inlineApprovalMode = inlineApprovalMode
+        self.allowedPrefixes = allowedPrefixes
+    }
+
+    public static func load() -> HookRuntimeSettings {
+        guard let data = try? Data(contentsOf: VinkPaths.hookSettingsURL),
+              let decoded = try? JSONDecoder().decode(HookRuntimeSettings.self, from: data) else {
+            return HookRuntimeSettings()
+        }
+        return decoded
+    }
+
+    public func save() {
+        try? FileManager.default.createDirectory(at: VinkPaths.baseDirectory, withIntermediateDirectories: true)
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let data = try? enc.encode(self) {
+            try? data.write(to: VinkPaths.hookSettingsURL, options: .atomic)
+        }
+    }
+}
+
 public struct AgentSession: Codable, Identifiable, Equatable, Sendable {
     public var id: String
     public var agent: String
@@ -73,6 +166,8 @@ public struct AgentSession: Codable, Identifiable, Equatable, Sendable {
     public var actionReason: String?
     public var title: String
     public var workspacePath: String?
+    public var tmuxPane: String?
+    public var ttyPath: String?
     public var lastUserInput: String?
     public var lastMessagePreview: String?
     public var questionOptions: [String]?
@@ -93,6 +188,8 @@ public struct AgentSession: Codable, Identifiable, Equatable, Sendable {
         actionReason: String? = nil,
         title: String = "Session",
         workspacePath: String? = nil,
+        tmuxPane: String? = nil,
+        ttyPath: String? = nil,
         lastUserInput: String? = nil,
         lastMessagePreview: String? = nil,
         questionOptions: [String]? = nil,
@@ -112,6 +209,8 @@ public struct AgentSession: Codable, Identifiable, Equatable, Sendable {
         self.actionReason = actionReason
         self.title = title
         self.workspacePath = workspacePath
+        self.tmuxPane = tmuxPane
+        self.ttyPath = ttyPath
         self.lastUserInput = lastUserInput
         self.lastMessagePreview = lastMessagePreview
         self.questionOptions = questionOptions
@@ -228,6 +327,14 @@ public enum VinkPaths {
 
     public static var hookBinaryURL: URL {
         binDirectory.appendingPathComponent("vink-hook")
+    }
+
+    public static var hookSettingsURL: URL {
+        baseDirectory.appendingPathComponent("hook-settings.json")
+    }
+
+    public static var approvalSocketPath: String {
+        baseDirectory.appendingPathComponent("approval.sock").path
     }
 
     public static var antigravityHooksConfigURL: URL {

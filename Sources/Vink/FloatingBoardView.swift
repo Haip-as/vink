@@ -311,6 +311,7 @@ private struct FloatingBoardRow: View {
     let onAcknowledge: () -> Void
     let onDismiss: () -> Void
 
+    @ObservedObject private var approvalServer = ApprovalServer.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
 
@@ -443,6 +444,11 @@ private struct FloatingBoardRow: View {
                             .fill(Color.primary.opacity(0.045))
                     )
                     .padding(.leading, 40)
+                }
+
+                if let approval = approvalServer.pendingApproval(for: session.id) {
+                    InlineApprovalBar(approval: approval, onDarkSurface: false)
+                        .padding(.leading, 40)
                 }
 
                 if session.status == .running {

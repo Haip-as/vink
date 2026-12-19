@@ -185,23 +185,8 @@ final class SessionMonitor: ObservableObject {
             return
         }
 
-        if let bundleId = session.resolvedBundleId {
-            if let running = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleId }) {
-                running.unhide()
-                running.activate(options: [.activateAllWindows])
-                return
-            }
-            if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) {
-                let config = NSWorkspace.OpenConfiguration()
-                config.activates = true
-                NSWorkspace.shared.openApplication(at: appURL, configuration: config)
-                return
-            }
-        }
-
-        if let path = session.workspacePath, !path.isEmpty {
-            NSWorkspace.shared.open(URL(fileURLWithPath: path))
-        }
+        // Focus exact window, Terminal/iTerm2 tab, or tmux pane
+        WindowFocuser.focus(session: session)
     }
 
     func acknowledge(_ session: AgentSession) {

@@ -20,6 +20,7 @@ struct PopoverContentView: View {
     @ObservedObject var workflowManager: WorkflowManager
     @ObservedObject var preferences: AppPreferences
     @ObservedObject var navState: PopoverNavigationState
+    @ObservedObject private var updateChecker = UpdateChecker.shared
     var onClosePopover: () -> Void
     var onQuit: () -> Void
 
@@ -320,7 +321,20 @@ struct PopoverContentView: View {
 
     private var footerBar: some View {
         HStack {
-            if navState.selectedTab == .activity && monitor.sessions.contains(where: { $0.status == .done || $0.status == .error }) {
+            if let update = updateChecker.availableUpdate {
+                Button {
+                    updateChecker.downloadAndOpenDMG()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 10.5))
+                        Text(updateChecker.isDownloading ? "Downloading…" : "Update v\(update.version)")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(AgentStatus.running.textColor(for: colorScheme))
+                }
+                .buttonStyle(.plain)
+            } else if navState.selectedTab == .activity && monitor.sessions.contains(where: { $0.status == .done || $0.status == .error }) {
                 Button {
                     monitor.clearCompleted()
                 } label: {
@@ -334,7 +348,7 @@ struct PopoverContentView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             } else {
-                Text("Vink v1.0 · Open Source")
+                Text("Vink v\(updateChecker.currentVersion) · Open Source")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -360,6 +374,7 @@ private struct SessionCardView: View {
     let onAcknowledge: () -> Void
     let onDismiss: () -> Void
 
+    @ObservedObject private var approvalServer = ApprovalServer.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
 
@@ -493,6 +508,11 @@ private struct SessionCardView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .padding(.leading, 40)
+                }
+
+                if let approval = approvalServer.pendingApproval(for: session.id) {
+                    InlineApprovalBar(approval: approval, onDarkSurface: false)
                         .padding(.leading, 40)
                 }
 

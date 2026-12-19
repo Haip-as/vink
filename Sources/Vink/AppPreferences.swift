@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import Combine
+import VinkCore
 
 enum HudDisplayMode: String, CaseIterable, Identifiable {
     case floatingAndNotch = "both"
@@ -105,6 +106,26 @@ final class AppPreferences: ObservableObject {
         didSet { LaunchAtLoginManager.setEnabled(launchAtLogin) }
     }
 
+    @Published var enableGlobalHotkey: Bool {
+        didSet {
+            defaults.set(enableGlobalHotkey, forKey: "enableGlobalHotkey")
+            GlobalHotkeyManager.shared.setEnabled(enableGlobalHotkey)
+        }
+    }
+
+    @Published var autoCheckUpdates: Bool {
+        didSet { defaults.set(autoCheckUpdates, forKey: "autoCheckUpdates") }
+    }
+
+    @Published var inlineApprovalMode: InlineApprovalMode {
+        didSet {
+            defaults.set(inlineApprovalMode.rawValue, forKey: "inlineApprovalMode")
+            var runtime = HookRuntimeSettings.load()
+            runtime.inlineApprovalMode = inlineApprovalMode
+            runtime.save()
+        }
+    }
+
     @Published var enableNotifications: Bool {
         didSet { defaults.set(enableNotifications, forKey: "enableNotifications") }
     }
@@ -135,6 +156,9 @@ final class AppPreferences: ObservableObject {
             "showPreviewsInFloatingHud": true,
             "enableCodexWatcher": true,
             "keepAwakeWhileRunning": true,
+            "enableGlobalHotkey": true,
+            "autoCheckUpdates": true,
+            "inlineApprovalMode": InlineApprovalMode.off.rawValue,
             "enableNotifications": true,
             "enableSounds": true,
             "notifyOnNeedsAction": true,
@@ -151,6 +175,11 @@ final class AppPreferences: ObservableObject {
         self.enableCodexWatcher = defaults.bool(forKey: "enableCodexWatcher")
         self.keepAwakeWhileRunning = defaults.bool(forKey: "keepAwakeWhileRunning")
         self.launchAtLogin = LaunchAtLoginManager.isEnabled
+        self.enableGlobalHotkey = defaults.bool(forKey: "enableGlobalHotkey")
+        self.autoCheckUpdates = defaults.bool(forKey: "autoCheckUpdates")
+        let loadedRuntime = HookRuntimeSettings.load()
+        self.inlineApprovalMode = InlineApprovalMode(rawValue: defaults.string(forKey: "inlineApprovalMode") ?? "")
+            ?? loadedRuntime.inlineApprovalMode
         self.enableNotifications = defaults.bool(forKey: "enableNotifications")
         self.enableSounds = defaults.bool(forKey: "enableSounds")
         self.notifyOnNeedsAction = defaults.bool(forKey: "notifyOnNeedsAction")

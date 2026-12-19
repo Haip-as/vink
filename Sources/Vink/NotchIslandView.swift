@@ -452,6 +452,7 @@ private struct IslandSessionRow: View {
     let onAcknowledge: () -> Void
     let onDismiss: () -> Void
 
+    @ObservedObject private var approvalServer = ApprovalServer.shared
     @State private var isHovering = false
 
     private var shouldPulse: Bool {
@@ -582,6 +583,11 @@ private struct IslandSessionRow: View {
                         .foregroundStyle(.white.opacity(0.45))
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .padding(.leading, 40)
+                }
+
+                if let approval = approvalServer.pendingApproval(for: session.id) {
+                    InlineApprovalBar(approval: approval, onDarkSurface: true)
                         .padding(.leading, 40)
                 }
 

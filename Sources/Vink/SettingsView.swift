@@ -5,8 +5,10 @@ import VinkCore
 struct SettingsView: View {
     @ObservedObject var monitor: SessionMonitor
     @ObservedObject var preferences: AppPreferences
+    @ObservedObject private var updateChecker = UpdateChecker.shared
 
     @State private var copiedMessage: String?
+    @State private var allowedPrefixesCount: Int = HookRuntimeSettings.load().allowedPrefixes.count
 
     private var availableTargets: [IslandDisplayTarget] {
         var list: [IslandDisplayTarget] = [.autoNotchFirst, .activeScreen]
@@ -142,7 +144,46 @@ struct SettingsView: View {
                     }
                 }
 
-                sectionCard(title: "General") {
+                sectionCard(title: "Inline Approvals (Notch & HUD)") {
+                    HStack {
+                        Text("Approve in Vink")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Picker("", selection: $preferences.inlineApprovalMode) {
+                            ForEach(InlineApprovalMode.allCases) { mode in
+                                Text(mode.displayName).tag(mode)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .controlSize(.small)
+                        .frame(width: 175)
+                    }
+
+                    Text(preferences.inlineApprovalMode.description)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+
+                    if allowedPrefixesCount > 0 {
+                        HStack {
+                            Text("\(allowedPrefixesCount) always-allowed command prefix\(allowedPrefixesCount == 1 ? "" : "es")")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Reset") {
+                                var rt = HookRuntimeSettings.load()
+                                rt.allowedPrefixes = []
+                                rt.save()
+                                allowedPrefixesCount = 0
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                        }
+                    }
+                }
+
+                sectionCard(title: "General & Updates") {
                     Toggle("Launch at login", isOn: $preferences.launchAtLogin)
                         .toggleStyle(.switch)
                         .controlSize(.small)
@@ -150,6 +191,41 @@ struct SettingsView: View {
                     Toggle("Keep Mac awake while agents run", isOn: $preferences.keepAwakeWhileRunning)
                         .toggleStyle(.switch)
                         .controlSize(.small)
+
+                    Toggle("Global shortcut (⌥⌘V) — Jump to waiting agent", isOn: $preferences.enableGlobalHotkey)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+
+                    Divider()
+
+                    Toggle("Check for updates automatically", isOn: $preferences.autoCheckUpdates)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+
+                    HStack(spacing: 8) {
+                        if let update = updateChecker.availableUpdate {
+                            Button(updateChecker.isDownloading ? "Downloading…" : "Download v\(update.version)") {
+                                updateChecker.downloadAndOpenDMG()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(updateChecker.isDownloading)
+                        } else {
+                            Button(updateChecker.isChecking ? "Checking…" : "Check for Updates") {
+                                updateChecker.checkNow(userInitiated: true)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(updateChecker.isChecking)
+                        }
+
+                        if let statusMsg = updateChecker.lastStatusMessage {
+                            Text(statusMsg)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
                 }
 
                 sectionCard(title: "Notifications & Sound") {
@@ -177,6 +253,7 @@ struct SettingsView: View {
         .frame(maxHeight: 430)
         .onAppear {
             monitor.refreshIntegrationStatuses()
+            allowedPrefixesCount = HookRuntimeSettings.load().allowedPrefixes.count
         }
     }
 

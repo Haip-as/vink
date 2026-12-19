@@ -65,9 +65,12 @@ Vink auto-detects installed agents and connects them in one click under **Settin
 
 - **MacBook Notch Dynamic Island** — Measures your physical MacBook notch (`safeAreaInsets` & `auxiliaryTopLeft/RightArea`) and wraps seamlessly around it. Hover or click to expand, pin it open, or let it auto-peek on alerts.
 - **Multi-Monitor Friendly** — Run the Dynamic Island in your MacBook notch *and* the draggable frosted-glass HUD on your external monitor simultaneously, or pick whichever mode you prefer (`Notch + Draggable HUD`, `Draggable HUD only`, `Notch Island only`, or `Menu bar only`).
+- **Inline Allow / Deny Approvals** — Optionally gate shell commands or file edits right inside the Notch or HUD via a fast local Unix socket (`~/.vink/approval.sock`) with **Allow**, **Deny**, and **Always allow** buttons.
+- **Exact Window / Tab Focus & `⌥⌘V` Shortcut** — Clicking an agent (or pressing **`⌥⌘V`** globally) jumps straight to the matching IDE window, Terminal/iTerm2 tab, or `tmux` pane.
+- **AI Workflow Assistant & 5-Field Cron Scheduler** — Describe a workflow in plain language and let your local agent CLI draft the prompt + 5-field Vercel/Unix cron expression (`0 8-16 * * 1-5`) with live next-run previews.
 - **Real macOS App Icons** — Pulls native app icons straight from `/Applications` with a nested status indicator instead of cluttered badge soup.
 - **Message, Question & Plan Previews** — Reads the latest reply from local session transcripts and surfaces `ask_question` options and plan summaries right inside the Notch and HUD.
-- **Launch at Login & Keep Awake** — Native user LaunchAgent toggle + optional `IOPMAssertion` that keeps your Mac awake while agents are running and releases it automatically when finished.
+- **Launch at Login, Keep Awake & Auto-Updates** — Native LaunchAgent toggle, optional `IOPMAssertion` to prevent Mac sleep while agents work, and built-in GitHub Releases update checker with 1-click DMG download.
 
 ---
 

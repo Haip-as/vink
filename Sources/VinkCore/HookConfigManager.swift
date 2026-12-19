@@ -127,7 +127,10 @@ public enum HookConfigManager {
         let flatHandler: [[String: Any]] = [
             ["type": "command", "command": command, "timeout": 5]
         ]
-        let toolHandler: [[String: Any]] = [
+        let preToolHandler: [[String: Any]] = [
+            ["matcher": "*", "hooks": [["type": "command", "command": command, "timeout": 60]]]
+        ]
+        let postToolHandler: [[String: Any]] = [
             ["matcher": "*", "hooks": flatHandler]
         ]
 
@@ -135,8 +138,8 @@ public enum HookConfigManager {
             "enabled": true,
             "SessionStart": flatHandler,
             "PreInvocation": flatHandler,
-            "PreToolUse": toolHandler,
-            "PostToolUse": toolHandler,
+            "PreToolUse": preToolHandler,
+            "PostToolUse": postToolHandler,
             "PostInvocation": flatHandler,
             "Stop": flatHandler
         ]

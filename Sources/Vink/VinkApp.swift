@@ -29,14 +29,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         ensureBundledHookInstalled()
+        ApprovalServer.shared.start()
         NotificationService.shared.setup()
         setupPopover()
         setupStatusItem()
         setupNotchIsland()
         setupFloatingBoard()
         setupBindings()
+        setupGlobalHotkey()
         updateStatusItemAppearance()
         updateSleepAssertion()
+        UpdateChecker.shared.checkOnLaunchIfEnabled(preferences.autoCheckUpdates)
+    }
+
+    private func setupGlobalHotkey() {
+        GlobalHotkeyManager.shared.onTrigger = { [weak self] in
+            self?.handleGlobalHotkey()
+        }
+        GlobalHotkeyManager.shared.setEnabled(preferences.enableGlobalHotkey)
+    }
+
+    private func handleGlobalHotkey() {
+        // If an inline Allow/Deny approval is waiting, reveal it immediately
+        if !ApprovalServer.shared.pendingBySessionId.isEmpty {
+            if preferences.showNotchIsland {
+                notchIslandController.expandTemporarily()
+            } else {
+                openPopover(tab: .activity)
+            }
+            return
+        }
+
+        // Otherwise jump straight to the highest-priority waiting or newly completed agent window/tab
+        if let attention = monitor.sessions.first(where: { ($0.status == .needsAction || $0.status == .error) && !$0.acknowledged }) {
+            monitor.focusApp(for: attention)
+            return
+        }
+        if let done = monitor.sessions.first(where: { $0.status == .done && !$0.acknowledged }) {
+            monitor.focusApp(for: done)
+            return
+        }
+        if let running = monitor.sessions.first(where: { $0.status == .running }) {
+            monitor.focusApp(for: running)
+            return
+        }
+
+        togglePopover(nil)
     }
 
     /// Copies the bundled `vink-hook` binary into `~/.vink/bin/vink-hook` when launched
@@ -167,6 +205,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         SleepPreventer.shared.update(shouldKeepAwake: false)
+        ApprovalServer.shared.stop()
+        GlobalHotkeyManager.shared.setEnabled(false)
     }
 
     private func updateStatusItemAppearance() {

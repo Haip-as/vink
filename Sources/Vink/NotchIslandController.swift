@@ -309,6 +309,11 @@ final class NotchIslandController: NSObject {
 
     // MARK: - Expand / Collapse / Hover / Auto-Peek
 
+    func expandTemporarily() {
+        autoPeekWorkItem?.cancel()
+        setExpanded(true)
+    }
+
     private func setExpanded(_ expanded: Bool) {
         guard islandState.isExpanded != expanded else { return }
         islandState.isExpanded = expanded

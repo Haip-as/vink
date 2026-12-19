@@ -173,11 +173,132 @@ func extractToolDetail(name: String, args: [String: Any]?) -> String? {
     return nil
 }
 
+func currentTmuxPane() -> String? {
+    let pane = ProcessInfo.processInfo.environment["TMUX_PANE"]
+    return (pane?.isEmpty == false) ? pane : nil
+}
+
+func currentTTYPath() -> String? {
+    if let tty = ProcessInfo.processInfo.environment["TTY"], !tty.isEmpty {
+        return tty
+    }
+    if let cstr = ttyname(STDERR_FILENO) {
+        return String(cString: cstr)
+    }
+    return nil
+}
+
+/// Checks if inline approval in Vink is enabled for this tool call; if so, blocks on `~/.vink/approval.sock`
+/// until the user clicks Allow / Deny in Vink (failing open if Vink is closed or unreachable).
+func requestInlineApprovalIfNeeded(
+    session: inout AgentSession,
+    toolName: String,
+    toolArgs: [String: Any]?
+) -> (allowed: Bool, denyReason: String?) {
+    let runtime = HookRuntimeSettings.load()
+    guard runtime.inlineApprovalMode.shouldGate(toolName: toolName) else {
+        return (true, nil)
+    }
+
+    let rawCommand = (toolArgs?["CommandLine"] as? String)
+        ?? (toolArgs?["command"] as? String)
+        ?? (toolArgs?["Path"] as? String)
+        ?? (toolArgs?["file_path"] as? String)
+
+    // Skip gating if user previously chose "Always allow" for this command prefix
+    if let cmd = rawCommand?.trimmingCharacters(in: .whitespacesAndNewlines), !cmd.isEmpty {
+        for prefix in runtime.allowedPrefixes where !prefix.isEmpty {
+            if cmd == prefix || cmd.hasPrefix(prefix + " ") {
+                return (true, nil)
+            }
+        }
+    }
+
+    let sockPath = VinkPaths.approvalSocketPath
+    guard FileManager.default.fileExists(atPath: sockPath) else {
+        return (true, nil)
+    }
+
+    let detail = extractToolDetail(name: toolName, args: toolArgs) ?? toolName
+    let req = PendingApproval(
+        id: UUID().uuidString,
+        sessionId: session.id,
+        toolName: toolName,
+        summary: detail,
+        command: rawCommand.map { truncate($0, maxLength: 220) }
+    )
+
+    // Update session immediately so Vink wakes up showing Needs Action + command preview
+    session.status = .needsAction
+    session.actionReason = "Approve \(toolName == "run_command" || toolName.lowercased() == "bash" ? "command" : toolName)"
+    session.lastMessagePreview = req.command ?? detail
+    session.currentTool = toolName
+    session.currentToolDetail = detail
+    session.acknowledged = false
+    try? SessionStorage.write(session, notify: true)
+
+    let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+    guard fd >= 0 else { return (true, nil) }
+    defer { close(fd) }
+
+    var tv = timeval(tv_sec: 55, tv_usec: 0)
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+
+    var addr = sockaddr_un()
+    addr.sun_family = sa_family_t(AF_UNIX)
+    let pathBytes = Array(sockPath.utf8)
+    let maxLen = MemoryLayout.size(ofValue: addr.sun_path) - 1
+    guard pathBytes.count <= maxLen else { return (true, nil) }
+    withUnsafeMutablePointer(to: &addr.sun_path.0) { ptr in
+        for (i, b) in pathBytes.enumerated() {
+            ptr[i] = CChar(bitPattern: b)
+        }
+        ptr[pathBytes.count] = 0
+    }
+
+    let connected = withUnsafePointer(to: &addr) { ptr in
+        ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
+            connect(fd, sockPtr, socklen_t(MemoryLayout<sockaddr_un>.size))
+        }
+    }
+    guard connected == 0 else { return (true, nil) }
+
+    guard let reqData = try? JSONEncoder().encode(req),
+          var reqStr = String(data: reqData, encoding: .utf8) else {
+        return (true, nil)
+    }
+    reqStr.append("\n")
+    _ = reqStr.withCString { cstr in
+        send(fd, cstr, strlen(cstr), 0)
+    }
+
+    var buf = [UInt8](repeating: 0, count: 4096)
+    var respData = Data()
+    while respData.count < 8192 {
+        let n = recv(fd, &buf, buf.count, 0)
+        if n <= 0 { break }
+        respData.append(contentsOf: buf[0..<n])
+        if respData.contains(UInt8(ascii: "\n")) { break }
+    }
+
+    if let line = String(data: respData, encoding: .utf8)?.components(separatedBy: .newlines).first,
+       let data = line.data(using: .utf8),
+       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+       let decision = obj["decision"] as? String,
+       decision == "deny" {
+        let reason = (obj["reason"] as? String) ?? "Denied from Vink"
+        return (false, reason)
+    }
+
+    return (true, nil)
+}
+
 // MARK: - Antigravity Hook Handler
 
 func handleAntigravityHook() {
     let data = readStdinData()
     var hookEvent = ""
+    var preToolDeniedReason: String?
 
     if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
         hookEvent = (json["hookEventName"] as? String) ?? ""
@@ -212,6 +333,8 @@ func handleAntigravityHook() {
 
         session.agent = product.agent
         session.bundleId = product.bundleId
+        if let pane = currentTmuxPane() { session.tmuxPane = pane }
+        if let tty = currentTTYPath() { session.ttyPath = tty }
         if let transcriptPath, !transcriptPath.isEmpty {
             session.transcriptPath = transcriptPath
         }
@@ -287,6 +410,20 @@ func handleAntigravityHook() {
                 session.currentTool = toolName
                 session.currentToolDetail = extractToolDetail(name: toolName, args: toolArgs)
                 session.acknowledged = false
+
+                let approval = requestInlineApprovalIfNeeded(
+                    session: &session,
+                    toolName: toolName,
+                    toolArgs: toolArgs
+                )
+                if !approval.allowed {
+                    preToolDeniedReason = approval.denyReason ?? "Denied from Vink"
+                    session.status = .running
+                    session.actionReason = "Denied in Vink"
+                } else {
+                    session.status = .running
+                    session.actionReason = nil
+                }
             }
 
         case "PostToolUse":
@@ -358,9 +495,14 @@ func handleAntigravityHook() {
     if hookEvent == "Stop" {
         print("{\"decision\":\"allow\"}")
     } else if hookEvent == "PreToolUse" {
-        // Explicit allowTool:true is required by Antigravity IDE (v2.10.x) where omitted
-        // bool defaults to false and denies tool calls; also valid legacy field in Antigravity 2.41+.
-        print("{\"allowTool\":true}")
+        if let denyReason = preToolDeniedReason {
+            let escaped = denyReason.replacingOccurrences(of: "\"", with: "\\\"")
+            print("{\"allowTool\":false,\"denyReason\":\"\(escaped)\"}")
+        } else {
+            // Explicit allowTool:true is required by Antigravity IDE (v2.10.x) where omitted
+            // bool defaults to false and denies tool calls; also valid legacy field in Antigravity 2.41+.
+            print("{\"allowTool\":true}")
+        }
     } else {
         print("{}")
     }
@@ -370,6 +512,7 @@ func handleAntigravityHook() {
 
 func handleClaudeHook() {
     let data = readStdinData()
+    var claudeDenyReason: String?
     if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
         let event = (json["hook_event_name"] as? String) ?? ""
         let rawSessionId = "claude-" + ((json["session_id"] as? String) ?? "default")
@@ -394,6 +537,8 @@ func handleClaudeHook() {
         )
 
         session.bundleId = hostBundle
+        if let pane = currentTmuxPane() { session.tmuxPane = pane }
+        if let tty = currentTTYPath() { session.ttyPath = tty }
         if let transcriptPath, !transcriptPath.isEmpty {
             session.transcriptPath = transcriptPath
         }
@@ -431,6 +576,17 @@ func handleClaudeHook() {
                 session.actionReason = nil
                 session.currentTool = toolName
                 session.currentToolDetail = extractToolDetail(name: toolName, args: toolInput)
+                session.acknowledged = false
+
+                let approval = requestInlineApprovalIfNeeded(
+                    session: &session,
+                    toolName: toolName,
+                    toolArgs: toolInput
+                )
+                if !approval.allowed {
+                    claudeDenyReason = approval.denyReason ?? "Denied from Vink"
+                }
+                session.status = .running
             }
             session.acknowledged = false
 
@@ -466,7 +622,12 @@ func handleClaudeHook() {
 
         try? SessionStorage.write(session, notify: true)
     }
-    print("{}")
+    if let reason = claudeDenyReason {
+        let escaped = reason.replacingOccurrences(of: "\"", with: "\\\"")
+        print("{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"\(escaped)\"}}")
+    } else {
+        print("{}")
+    }
 }
 
 // MARK: - Cursor Hook Handler
